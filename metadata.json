@@ -1,0 +1,6 @@
+{
+  "name": "Connectly",
+  "description": "A clean, sky-blue mobile-first private messaging app for connecting with friends in real time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

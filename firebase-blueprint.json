@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private authenticated user profile owned strictly by the user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "friendId": { "type": "string", "description": "Unique shareable Friend ID (e.g. CONN-4829)" },
+        "avatarUrl": { "type": "string", "description": "Optional profile photo URL" },
+        "inviteCode": { "type": "string", "description": "Short temporary invite code" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["uid", "displayName", "friendId", "inviteCode", "createdAt", "updatedAt"]
+    },
+    "FriendDirectoryEntry": {
+      "title": "FriendDirectoryEntry",
+      "description": "Public non-PII profile summary indexed by unique Friend ID for safe lookup.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "friendId": { "type": "string", "description": "Unique Friend ID matching document ID" },
+        "displayName": { "type": "string", "description": "Public display name" },
+        "avatarUrl": { "type": "string", "description": "Optional profile photo URL" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["uid", "friendId", "displayName", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend connection request between two users.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromFriendId": { "type": "string" },
+        "fromAvatarUrl": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toName": { "type": "string" },
+        "toFriendId": { "type": "string" },
+        "toAvatarUrl": { "type": "string" },
+        "participantUids": { "type": "array", "description": "Sorted 2-element list of [fromUid, toUid]" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUid",
+        "fromName",
+        "fromFriendId",
+        "toUid",
+        "toName",
+        "toFriendId",
+        "participantUids",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private 1-to-1 conversation restricted to accepted friends.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array", "description": "Sorted 2-element list of participant UIDs" },
+        "participantNames": { "type": "object" },
+        "participantFriendIds": { "type": "object" },
+        "participantAvatars": { "type": "object" },
+        "friendRequestId": { "type": "string", "description": "Accepted friend request document ID" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageSenderUid": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "participantUids",
+        "participantNames",
+        "participantFriendIds",
+        "participantAvatars",
+        "friendRequestId",
+        "lastMessageText",
+        "lastMessageSenderUid",
+        "lastMessageAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual text message inside a private friend conversation.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "participantUids", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Owner-only user profile document"
+    },
+    "/friend_directory/{friendId}": {
+      "schema": { "$ref": "#/entities/FriendDirectoryEntry" },
+      "description": "Public non-PII directory lookup keyed by Friend ID (get only, no list)"
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request documents scoped to participantUids"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private 1-to-1 conversations between accepted friends"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages belonging to a private conversation"
+    }
+  }
+}

@@ -1,0 +1,275 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidFriendId(fid) {
+      return fid is string && fid.size() >= 4 && fid.size() <= 24 && fid.matches('^[A-Z0-9\\-]+$');
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'friendId', 'inviteCode', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'friendId', 'avatarUrl', 'inviteCode', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidFriendId(data.friendId) &&
+             data.inviteCode is string && data.inviteCode.size() >= 2 && data.inviteCode.size() <= 32 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500));
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.keys().hasAll(['uid', 'friendId', 'displayName', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'friendId', 'displayName', 'avatarUrl', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             isValidFriendId(data.friendId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500));
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll([
+               'fromUid', 'fromName', 'fromFriendId',
+               'toUid', 'toName', 'toFriendId',
+               'participantUids', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'fromUid', 'fromName', 'fromFriendId', 'fromAvatarUrl',
+               'toUid', 'toName', 'toFriendId', 'toAvatarUrl',
+               'participantUids', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.fromUid) &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60 &&
+             isValidFriendId(data.fromFriendId) &&
+             (!('fromAvatarUrl' in data) || (data.fromAvatarUrl is string && data.fromAvatarUrl.size() <= 500)) &&
+             isValidId(data.toUid) &&
+             data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60 &&
+             isValidFriendId(data.toFriendId) &&
+             (!('toAvatarUrl' in data) || (data.toAvatarUrl is string && data.toAvatarUrl.size() <= 500)) &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string &&
+             data.participantUids[0] != data.participantUids[1] &&
+             data.status in ['pending', 'accepted', 'rejected'];
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+               'participantUids', 'participantNames', 'participantFriendIds', 'participantAvatars',
+               'friendRequestId', 'lastMessageText', 'lastMessageSenderUid',
+               'lastMessageAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'participantUids', 'participantNames', 'participantFriendIds', 'participantAvatars',
+               'friendRequestId', 'lastMessageText', 'lastMessageSenderUid',
+               'lastMessageAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string &&
+             data.participantUids[0] != data.participantUids[1] &&
+             data.participantNames is map && data.participantNames.size() == 2 &&
+             data.participantFriendIds is map && data.participantFriendIds.size() == 2 &&
+             data.participantAvatars is map && data.participantAvatars.size() == 2 &&
+             isValidId(data.friendRequestId) &&
+             data.lastMessageText is string && data.lastMessageText.size() >= 1 && data.lastMessageText.size() <= 500 &&
+             isValidId(data.lastMessageSenderUid) &&
+             (data.lastMessageSenderUid in data.participantUids);
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderUid', 'participantUids', 'text', 'createdAt']) &&
+             data.keys().hasOnly(['senderUid', 'participantUids', 'text', 'createdAt']) &&
+             isValidId(data.senderUid) &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000;
+    }
+
+    // --- 1. Private User Profile (Owner Only) ---
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().uid == request.auth.uid &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().friendId == existing().friendId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'inviteCode', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- 2. Public Non-PII Friend Directory (Exact Get Lookup Only; List Forbidden) ---
+    match /friend_directory/{friendId} {
+      allow get: if isSignedIn() && isValidFriendId(friendId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidFriendId(friendId) &&
+                       isValidDirectoryEntry(incoming()) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().friendId == friendId &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidFriendId(friendId) &&
+                       isValidDirectoryEntry(incoming()) &&
+                       existing().uid == request.auth.uid &&
+                       incoming().uid == existing().uid &&
+                       incoming().friendId == existing().friendId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidFriendId(friendId) && existing().uid == request.auth.uid;
+    }
+
+    // --- 3. Friend Requests ---
+    match /friend_requests/{requestId} {
+      allow get: if isSignedIn() &&
+                    isValidId(requestId) &&
+                    (request.auth.uid in existing().participantUids);
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.participantUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().toUid != request.auth.uid &&
+                       (incoming().fromUid in incoming().participantUids) &&
+                       (incoming().toUid in incoming().participantUids) &&
+                       incoming().status == 'pending' &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       exists(/databases/$(database)/documents/friend_directory/$(incoming().toFriendId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       existing().status == 'pending' &&
+                       (
+                         (
+                           request.auth.uid == existing().toUid &&
+                           incoming().status in ['accepted', 'rejected'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         (
+                           request.auth.uid == existing().fromUid &&
+                           incoming().status == 'rejected' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       (
+                         (existing().fromUid == request.auth.uid && existing().status == 'pending') ||
+                         ((request.auth.uid in existing().participantUids) && existing().status == 'rejected')
+                       );
+    }
+
+    // --- 4. Private Conversations (Accepted Friends Only) ---
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() &&
+                    isValidId(conversationId) &&
+                    (request.auth.uid in existing().participantUids);
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.participantUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       (request.auth.uid in incoming().participantUids) &&
+                       incoming().lastMessageSenderUid == request.auth.uid &&
+                       isValidTimestamp(incoming().lastMessageAt) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       getAfter(/databases/$(database)/documents/friend_requests/$(incoming().friendRequestId)).data.status == 'accepted' &&
+                       (request.auth.uid in getAfter(/databases/$(database)/documents/friend_requests/$(incoming().friendRequestId)).data.participantUids);
+
+      allow update: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       (request.auth.uid in existing().participantUids) &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().friendRequestId == existing().friendRequestId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().lastMessageSenderUid == request.auth.uid &&
+                       isValidTimestamp(incoming().lastMessageAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'lastMessageText', 'lastMessageSenderUid', 'lastMessageAt', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+
+      // --- 5. Real-Time Messages Subcollection ---
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(conversationId) &&
+                      isValidId(messageId) &&
+                      (request.auth.uid in existing().participantUids);
+
+        allow list: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       (request.auth.uid in resource.data.participantUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(conversationId) &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         incoming().senderUid == request.auth.uid &&
+                         (request.auth.uid in incoming().participantUids) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                         get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids == incoming().participantUids;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

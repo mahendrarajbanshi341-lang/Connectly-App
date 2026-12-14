@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Connectly</string>
+    <string name="welcome_subtitle">Let\'s connect with friends.</string>
+    <string name="auth_headline">Simple, private messaging</string>
+    <string name="auth_subtitle">Connect one-to-one with accepted friends in real time. Your email address stays private.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="preview_home_prototype">Explore Home UI Prototype</string>
+    <string name="prototype_badge">Prototype Preview • Sample Data</string>
+    <string name="prototype_sign_in_cta">Connect Account</string>
+    <string name="firebase_connected_badge">Live Firebase Sync</string>
+    <string name="firebase_setup_needed_badge">Firebase Config Missing</string>
+    <string name="search_friends_placeholder">Search by Friend ID (e.g. CONN-4829)</string>
+    <string name="add_friend_button">Add Friend</string>
+    <string name="pending_requests_title">Pending Requests</string>
+    <string name="recent_chats_title">Recent Chats</string>
+    <string name="empty_chats_title">No conversations yet</string>
+    <string name="empty_chats_subtitle">Add a friend using their Friend ID or share your invite link to start chatting.</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_friends">Friends</string>
+    <string name="nav_profile">Profile</string>
+    <string name="accept_action">Accept</string>
+    <string name="decline_action">Decline</string>
+    <string name="send_request_action">Send Request</string>
+    <string name="request_sent_label">Requested</string>
+    <string name="already_friends_label">Friends</string>
+    <string name="share_invite_link_title">Share Temporary Invite Link</string>
+    <string name="copy_invite_link">Copy Link</string>
+    <string name="share_invite_link">Share Link</string>
+    <string name="sign_out_action">Sign Out</string>
+    <string name="your_friend_id_label">Your Friend ID</string>
+    <string name="cd_connectly_logo">Connectly logo</string>
+    <string name="cd_notifications">Friend request notifications</string>
+    <string name="cd_profile_avatar">User profile menu</string>
+    <string name="cd_clear_search">Clear Friend ID search</string>
+    <string name="cd_empty_chats_art">Empty conversations illustration</string>
+</resources>
